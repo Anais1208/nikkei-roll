@@ -1,0 +1,36 @@
+sequenceDiagram
+  autonumber
+  actor C as Cliente (navegador)
+  participant G as API Gateway
+  participant O as orders
+  participant I as inventory
+  participant P as payments
+  participant X as Proveedor (doble de prueba)
+  C->>G: POST /api/orders (ids y cantidades) + JWT
+  G->>G: valida JWT, rol CLIENTE, limites
+  G->>O: POST /orders + X-User-Id + credencial gateway-orders
+  O->>I: POST /internal/stock/reserve (credencial orders-inventory)
+  alt hay stock
+    I-->>O: items con nombre y precio reales
+    O-->>G: 201 pedido PENDIENTE_PAGO (total calculado)
+  else stock insuficiente o producto inactivo
+    I-->>O: 409 o 404 (no se reserva nada)
+    O-->>G: 409 o 404
+  end
+  C->>G: POST /api/payments {order_id}
+  G->>P: POST /payments + X-User-Id
+  P->>O: GET /internal/orders/id (credencial payments-orders)
+  O-->>P: dueno, estado y total
+  P-->>G: 201 pago INICIADO (monto = total del pedido)
+  X->>G: POST /api/webhooks/payments (X-Timestamp, X-Signature)
+  G->>P: reenvia cuerpo y firma
+  P->>P: verifica HMAC, fecha, evento no repetido, monto
+  alt aviso valido
+    P->>O: POST /internal/orders/id/paid {monto}
+    O-->>P: PAGADO (idempotente)
+    P-->>G: 200 procesado
+  else firma invalida o fecha vieja
+    P-->>G: 401 (no cambia nada)
+  else orders no responde
+    P-->>G: 502 (se revierte el evento y el proveedor reintenta)
+  end

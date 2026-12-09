@@ -1,0 +1,26 @@
+# SOLO DESARROLLO/PRUEBAS: publica auth, clients, inventory, orders, payments y graphql en 127.0.0.1 para poder
+# probar la defensa en profundidad (acceso directo sin pasar por el gateway).
+# En producción NO se usa este archivo: el único puerto público es el del gateway.
+# Un puerto no se puede publicar desde una red "internal", por eso dev_net.
+networks:
+  dev_net: {}
+
+services:
+  auth-service:
+    networks: [private_net, dev_net]
+    ports: ["127.0.0.1:8001:8000"]
+  clients-service:
+    networks: [private_net, dev_net]
+    ports: ["127.0.0.1:8002:8000"]
+  inventory-service:
+    networks: [private_net, dev_net]
+    ports: ["127.0.0.1:8003:8000"]
+  orders-service:
+    networks: [private_net, dev_net]
+    ports: ["127.0.0.1:8004:8000"]
+  payments-service:
+    networks: [private_net, dev_net]
+    ports: ["127.0.0.1:8005:8000"]
+  graphql-service:
+    networks: [private_net, dev_net]
+    ports: ["127.0.0.1:8006:8000"]

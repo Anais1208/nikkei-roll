@@ -1,0 +1,66 @@
+classDiagram
+direction LR
+class Usuario {
+  +UUID id
+  +String correo
+  -String passwordHash
+  +Rol rol
+  +Boolean activo
+}
+class TokenRefresco {
+  -String tokenHash
+  +Instant expiraEn
+  +Boolean revocado
+}
+class Cliente {
+  +Integer id
+  +String nombre
+  +String correo
+  +String telefono
+}
+class Direccion {
+  +Integer id
+  +String calle
+  +String numero
+  +String comuna
+  +String referencia
+  +Boolean esPrincipal
+}
+class Producto {
+  +String id
+  +String nombre
+  +String descripcion
+  +String categoria
+  +Integer precio
+  +Integer stock
+  +Boolean activo
+}
+class Pedido {
+  +Long id
+  +Estado estado
+  +Integer total
+  +Instant creadoEn
+}
+class DetallePedido {
+  +String productId
+  +String nombre
+  +Integer precioUnit
+  +Integer cantidad
+}
+class Pago {
+  +UUID id
+  +Integer monto
+  +EstadoPago estado
+}
+class EventoPago {
+  +String eventId
+  +Instant recibidoEn
+}
+Usuario "1" -- "0..1" Cliente : perfil (userId)
+Usuario "1" -- "0..*" TokenRefresco : sesiones
+Cliente "1" *-- "0..*" Direccion
+Usuario "1" -- "0..*" Pedido : realiza (userId)
+Pedido "1" *-- "1..*" DetallePedido
+DetallePedido "0..*" -- "1" Producto : copia nombre y precio (productId)
+Pedido "1" -- "0..*" Pago : intentos (orderId)
+Pago "1" -- "0..*" EventoPago : avisos del proveedor

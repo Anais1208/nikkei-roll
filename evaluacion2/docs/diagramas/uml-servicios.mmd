@@ -1,0 +1,80 @@
+classDiagram
+direction LR
+class CatalogService {
+  <<service>>
+  +consultarCatalogo(categoria) S01
+  +consultarProducto(id) S02
+}
+class InventoryAdminService {
+  <<service>>
+  +listar() S15
+  +crear(producto) S15
+  +editar(id, producto) S15
+  +ajustarStock(id, stock) S16
+}
+class AuthService {
+  <<service>>
+  +registrar(datos) S03
+  +iniciarSesion(credenciales) S04
+  +renovar(refreshToken) S05
+  +cerrarSesion(refreshToken) S06
+}
+class ClientService {
+  <<service>>
+  +verPerfil() S07
+  +editarPerfil(datos) S07
+  +gestionarDirecciones() S08
+}
+class OrderService {
+  <<service>>
+  +crearPedido(items, direccion) S09
+  +listarPedidos() S10
+  +verPedido(id) S11
+  +anularPedido(id) S12
+}
+class PaymentService {
+  <<service>>
+  +iniciarPago(orderId) S13
+  +procesarAviso(evento) S14
+  +simularProveedor(resultado) S21
+}
+class GraphQLGateway {
+  <<service>>
+  +productos(categoria) S19
+  +perfil() S19
+  +misPedidos() S19
+  +pedido(id) S19
+}
+class ProductoDTO {
+  id, nombre, descripcion, categoria, precio, disponible
+}
+class PedidoDTO {
+  id, estado, total, direccion, items, creadoEn
+}
+class PerfilDTO {
+  id, nombre, correo, telefono
+}
+class PagoDTO {
+  id, orderId, monto, estado
+}
+class Producto
+class Pedido
+class Cliente
+class Pago
+class Usuario
+CatalogService ..> ProductoDTO
+CatalogService ..> Producto
+InventoryAdminService ..> Producto
+AuthService ..> Usuario
+AuthService ..> Cliente
+ClientService ..> PerfilDTO
+ClientService ..> Cliente
+OrderService ..> PedidoDTO
+OrderService ..> Pedido
+OrderService ..> Producto : reserva stock
+PaymentService ..> PagoDTO
+PaymentService ..> Pago
+PaymentService ..> Pedido : confirma pago
+GraphQLGateway ..> ProductoDTO
+GraphQLGateway ..> PedidoDTO
+GraphQLGateway ..> PerfilDTO

@@ -1,0 +1,31 @@
+flowchart TB
+  B["Navegador (frontend)"]
+  PRV(["Proveedor de pagos<br/>(doble de prueba)"])
+  subgraph PUB["public_net: unica red con puerto publicado (8080)"]
+    GW["API Gateway<br/>JWT, roles, rutas permitidas,<br/>limites, CORS"]
+  end
+  subgraph PRIV["private_net (internal): sin entrada ni salida a Internet"]
+    subgraph SVC["Servicios privados"]
+      direction LR
+      AU["Auth Service"]
+      GQ["GraphQL Gateway<br/>(solo lectura)"]
+      INV["inventory"]
+      ORD["orders"]
+      CLI["clients"]
+      PAY["payments"]
+    end
+    V[("Vault<br/>secretos y un token<br/>por servicio")]
+    PG[("PostgreSQL<br/>una base y un rol<br/>por servicio")]
+  end
+  B -->|"HTTP /api"| GW
+  PRV -->|"aviso firmado"| GW
+  GW -->|"solo las rutas permitidas (Modulo 6)"| SVC
+  AU -->|"crea perfil"| CLI
+  ORD -->|"reserva y libera"| INV
+  PAY -->|"consulta y confirma"| ORD
+  GQ -.->|"GET"| INV
+  GQ -.->|"GET"| ORD
+  GQ -.->|"GET"| CLI
+  SVC -.->|"cada servicio lee solo lo suyo"| V
+  SVC -->|"su propia base"| PG
+  GW -.->|"credenciales de salida"| V

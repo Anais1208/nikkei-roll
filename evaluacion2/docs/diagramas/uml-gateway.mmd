@@ -1,0 +1,84 @@
+classDiagram
+direction TB
+class ApiGateway {
+  +handle(request) Response
+  -rutas : RouteDefinition[]
+}
+class RouteDefinition {
+  +metodo
+  +patron
+  +servicioDestino
+  +rolesPermitidos
+  +cabecerasReenviadas
+}
+class AuthenticationPolicy {
+  +verificarAccessToken(jwt) Identidad
+}
+class AuthorizationPolicy {
+  +permite(rol, ruta) Boolean
+}
+class RateLimitPolicy {
+  +excedeLimite(ip, grupo) Boolean
+}
+class RequestLimits {
+  +maxCuerpo 64 KB
+  +timeout 5 s
+}
+class CorsPolicy {
+  +origenesPermitidos
+}
+class ServiceTarget {
+  +nombre
+  +url
+  +referenciaCredencial
+}
+class SecretProvider {
+  <<interface>>
+  +obtener(referencia) Secreto
+}
+class VaultSecretProvider {
+  +tokenPropio
+}
+class GraphQLGateway {
+  +ejecutar(consulta, identidad)
+}
+class Schema {
+  +consultas
+  +extensionesDeSeguridad
+}
+class Resolver {
+  +resolver(campo, contexto)
+}
+class PermissionClass {
+  +esCliente(contexto) Boolean
+}
+class ServiceAdapter {
+  +get(servicio, ruta, identidad)
+}
+class AuthService {
+  <<service>>
+  emite y revoca JWT
+}
+class PrivateService {
+  <<service>>
+  inventory orders clients payments
+}
+ApiGateway "1" *-- "1..*" RouteDefinition
+RouteDefinition "0..*" --> "1" ServiceTarget
+ApiGateway "1" --> "1" AuthenticationPolicy
+ApiGateway "1" --> "1" AuthorizationPolicy
+ApiGateway "1" --> "1" RateLimitPolicy
+ApiGateway "1" --> "1" RequestLimits
+ApiGateway "1" --> "1" CorsPolicy
+ApiGateway ..> SecretProvider : credenciales de salida
+SecretProvider <|.. VaultSecretProvider
+AuthenticationPolicy ..> SecretProvider : clave JWT
+ApiGateway ..> AuthService : login y registro
+ServiceTarget ..> PrivateService : REST interno
+ApiGateway ..> GraphQLGateway : POST graphql
+GraphQLGateway "1" *-- "1" Schema
+Schema "1" *-- "1..*" Resolver
+Resolver "0..*" --> "0..1" PermissionClass
+Resolver ..> ServiceAdapter
+ServiceAdapter ..> PrivateService : solo GET
+GraphQLGateway ..> SecretProvider : credenciales de salida

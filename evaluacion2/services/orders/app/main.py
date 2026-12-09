@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Optional
 
 import httpx
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from common.db import connect
@@ -48,6 +48,7 @@ async def lifespan(app: FastAPI):
     cfg["caller_payments"] = get_secret("orders-caller-payments")["value"]
     cfg["inventory_token"] = get_secret("inventory-caller-orders")["value"]
     cfg["caller_graphql"] = get_secret("orders-caller-graphql")["value"]
+    cfg["caller_analytics"] = get_secret("orders-caller-analytics")["value"]
     sql = (Path(__file__).parent / "schema.sql").read_text(encoding="utf-8")
     with db_connection() as conn:
         conn.execute(sql)
@@ -64,6 +65,12 @@ def require_gateway(x_service_token: str = Header(default="")):
 
 def require_payments(x_service_token: str = Header(default="")):
     if not hmac.compare_digest(x_service_token, cfg["caller_payments"]):
+        raise HTTPException(status_code=403, detail="Llamada no autorizada")
+
+
+def require_analytics(x_service_token: str = Header(default="")):
+    """Solo lectura de agregados: el servicio de analítica no ve pedidos individuales."""
+    if not hmac.compare_digest(x_service_token, cfg["caller_analytics"]):
         raise HTTPException(status_code=403, detail="Llamada no autorizada")
 
 
@@ -280,3 +287,44 @@ def internal_paid(order_id: int, body: PaidIn, conn=Depends(get_db)):
         raise HTTPException(status_code=409, detail="El pedido no admite pago")
     conn.execute("UPDATE orders SET estado = 'PAGADO', actualizado_en = now() WHERE id = %s", (order_id,))
     return {"estado": "PAGADO"}
+
+
+# ---- Internas de solo lectura: agregados para el servicio de analítica ----
+FECHA_CL = "(creado_en AT TIME ZONE 'America/Santiago')::date"
+
+
+@app.get("/internal/stats/ventas-por-dia", dependencies=[Depends(require_analytics)])
+def stats_ventas_por_dia(dias: int = Query(30, ge=1, le=365), conn=Depends(get_db)):
+    filas = conn.execute(
+        f"SELECT {FECHA_CL} AS fecha, COUNT(*) AS pedidos, COALESCE(SUM(total), 0) AS monto "
+        "FROM orders WHERE estado = 'PAGADO' AND creado_en >= now() - make_interval(days => %s) "
+        "GROUP BY 1 ORDER BY 1",
+        (dias,),
+    ).fetchall()
+    return [{"fecha": str(f["fecha"]), "pedidos": f["pedidos"], "monto": int(f["monto"])} for f in filas]
+
+
+@app.get("/internal/stats/productos", dependencies=[Depends(require_analytics)])
+def stats_productos(dias: int = Query(30, ge=1, le=365), limite: int = Query(5, ge=1, le=20), conn=Depends(get_db)):
+    filas = conn.execute(
+        "SELECT i.product_id, MAX(i.nombre) AS nombre, SUM(i.cantidad) AS unidades, "
+        "SUM(i.cantidad * i.precio_unit) AS ingresos "
+        "FROM order_items i JOIN orders o ON o.id = i.order_id "
+        "WHERE o.estado = 'PAGADO' AND o.creado_en >= now() - make_interval(days => %s) "
+        "GROUP BY i.product_id ORDER BY unidades DESC, i.product_id LIMIT %s",
+        (dias, limite),
+    ).fetchall()
+    return [
+        {"product_id": f["product_id"], "nombre": f["nombre"], "unidades": int(f["unidades"]), "ingresos": int(f["ingresos"])}
+        for f in filas
+    ]
+
+
+@app.get("/internal/stats/estados", dependencies=[Depends(require_analytics)])
+def stats_estados(dias: int = Query(30, ge=1, le=365), conn=Depends(get_db)):
+    filas = conn.execute(
+        "SELECT estado, COUNT(*) AS pedidos, COALESCE(SUM(total), 0) AS monto "
+        "FROM orders WHERE creado_en >= now() - make_interval(days => %s) GROUP BY estado",
+        (dias,),
+    ).fetchall()
+    return [{"estado": f["estado"], "pedidos": f["pedidos"], "monto": int(f["monto"])} for f in filas]

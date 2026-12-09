@@ -28,6 +28,8 @@ valores = {
     "INVENTORY_CALLER_GRAPHQL": nuevo(),
     "ORDERS_CALLER_GRAPHQL": nuevo(),
     "CLIENTS_CALLER_GRAPHQL": nuevo(),
+    "ANALYTICS_CALLER_GATEWAY": nuevo(),
+    "ORDERS_CALLER_ANALYTICS": nuevo(),
     "DB_PASS_AUTH": nuevo(),
     "DB_PASS_CLIENTS": nuevo(),
     "DB_PASS_INVENTORY": nuevo(),

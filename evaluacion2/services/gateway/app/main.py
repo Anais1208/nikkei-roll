@@ -30,6 +30,7 @@ UPSTREAMS = {
     "orders": os.environ.get("ORDERS_URL", "http://orders-service:8000"),
     "payments": os.environ.get("PAYMENTS_URL", "http://payments-service:8000"),
     "graphql": os.environ.get("GRAPHQL_URL", "http://graphql-service:8000"),
+    "analytics": os.environ.get("ANALYTICS_URL", "http://analytics-service:8000"),
 }
 ORIGINS = [o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()]
 MAX_BODY = 64 * 1024
@@ -41,6 +42,7 @@ UUID_RE = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA
 TODOS = {"CLIENTE", "ADMIN", "DUENO", "REPARTIDOR"}
 C = {"CLIENTE"}
 A = {"ADMIN"}
+DUENO_ADMIN = {"DUENO", "ADMIN"}
 # (método, patrón de ruta, servicio destino, roles permitidos; None = pública,
 #  cabeceras del cliente que SÍ se reenvían en esa ruta)
 ROUTES = [
@@ -68,6 +70,10 @@ ROUTES = [
     ("POST", r"/orders/\d{1,12}/cancel", "orders", C, ()),
     ("POST", r"/payments", "payments", C, ()),
     ("POST", rf"/payments/{UUID_RE}/simulate-provider", "payments", C, ()),
+    # Analítica (solo lectura): dueño y administrador
+    ("GET", r"/analytics/resumen", "analytics", DUENO_ADMIN, ()),
+    ("GET", r"/analytics/ventas-por-dia", "analytics", DUENO_ADMIN, ()),
+    ("GET", r"/analytics/productos-mas-vendidos", "analytics", DUENO_ADMIN, ()),
     # Webhook del proveedor de pago: público, pero el servicio exige firma HMAC válida.
     ("POST", r"/webhooks/payments", "payments", None, ("x-signature", "x-timestamp")),
 ]
@@ -102,6 +108,7 @@ async def lifespan(app: FastAPI):
         "orders": get_secret("orders-caller-gateway")["value"],
         "payments": get_secret("payments-caller-gateway")["value"],
         "graphql": get_secret("graphql-caller-gateway")["value"],
+        "analytics": get_secret("analytics-caller-gateway")["value"],
     }
     cfg["http"] = httpx.AsyncClient(timeout=TIMEOUT)
     yield

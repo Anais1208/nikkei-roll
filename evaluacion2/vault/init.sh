@@ -17,6 +17,8 @@ vault kv put secret/graphql-caller-gateway value="$GRAPHQL_CALLER_GATEWAY"
 vault kv put secret/inventory-caller-graphql value="$INVENTORY_CALLER_GRAPHQL"
 vault kv put secret/orders-caller-graphql value="$ORDERS_CALLER_GRAPHQL"
 vault kv put secret/clients-caller-graphql value="$CLIENTS_CALLER_GRAPHQL"
+vault kv put secret/analytics-caller-gateway value="$ANALYTICS_CALLER_GATEWAY"
+vault kv put secret/orders-caller-analytics value="$ORDERS_CALLER_ANALYTICS"
 vault kv put secret/db-auth password="$DB_PASS_AUTH"
 vault kv put secret/db-clients password="$DB_PASS_CLIENTS"
 vault kv put secret/db-inventory password="$DB_PASS_INVENTORY"
@@ -53,6 +55,7 @@ path "secret/data/orders-caller-gateway"       { capabilities = ["read"] }
 path "secret/data/orders-caller-payments"      { capabilities = ["read"] }
 path "secret/data/inventory-caller-orders"     { capabilities = ["read"] }
 path "secret/data/orders-caller-graphql"       { capabilities = ["read"] }
+path "secret/data/orders-caller-analytics"     { capabilities = ["read"] }
 POL
 
 # payments: su base, secreto del webhook, credencial del gateway y con la que llama a orders
@@ -71,6 +74,7 @@ path "secret/data/inventory-caller-gateway"    { capabilities = ["read"] }
 path "secret/data/orders-caller-gateway"       { capabilities = ["read"] }
 path "secret/data/payments-caller-gateway"     { capabilities = ["read"] }
 path "secret/data/graphql-caller-gateway"      { capabilities = ["read"] }
+path "secret/data/analytics-caller-gateway"    { capabilities = ["read"] }
 POL
 
 # graphql: credencial del gateway (para verificarla) y una credencial PROPIA por cada servicio que consulta
@@ -81,12 +85,19 @@ path "secret/data/orders-caller-graphql"       { capabilities = ["read"] }
 path "secret/data/clients-caller-graphql"      { capabilities = ["read"] }
 POL
 
+# analytics: credencial del gateway (para verificarla) y la propia con la que lee agregados de orders
+vault policy write analytics - <<'POL'
+path "secret/data/analytics-caller-gateway"    { capabilities = ["read"] }
+path "secret/data/orders-caller-analytics"     { capabilities = ["read"] }
+POL
+
 vault token create -policy=auth    -period=720h -field=token > /tokens/auth/token
 vault token create -policy=clients -period=720h -field=token > /tokens/clients/token
 vault token create -policy=inventory -period=720h -field=token > /tokens/inventory/token
 vault token create -policy=orders    -period=720h -field=token > /tokens/orders/token
 vault token create -policy=payments  -period=720h -field=token > /tokens/payments/token
 vault token create -policy=graphql   -period=720h -field=token > /tokens/graphql/token
+vault token create -policy=analytics -period=720h -field=token > /tokens/analytics/token
 vault token create -policy=gateway   -period=720h -field=token > /tokens/gateway/token
-chmod 0444 /tokens/auth/token /tokens/clients/token /tokens/inventory/token /tokens/gateway/token /tokens/orders/token /tokens/payments/token /tokens/graphql/token
+chmod 0444 /tokens/auth/token /tokens/clients/token /tokens/inventory/token /tokens/gateway/token /tokens/orders/token /tokens/payments/token /tokens/graphql/token /tokens/analytics/token
 echo "Vault listo: secretos y tokens por servicio creados."

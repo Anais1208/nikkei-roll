@@ -4,7 +4,8 @@ Etapa 1: infraestructura (PostgreSQL + Vault + redes) y servicios **auth** y **c
 Etapa 2: servicio **inventory** (catálogo y stock) y **API Gateway** (único puerto público, 8080).
 Etapa 3: servicios **orders** (pedidos) y **payments** (pagos con proveedor simulado y webhook firmado).
 Etapa 4: **GraphQL Gateway** (capa privada de agregación, solo lectura).
-Siguientes etapas: analytics y frontend integrado (ver `../evaluacion2-diseno-base.md`).
+Etapa 5: servicio **analytics** (indicadores de ventas, solo lectura, para DUENO y ADMIN).
+Siguiente etapa: frontend integrado.
 
 ## Requisitos
 - Docker Desktop (con `docker compose`)
@@ -35,7 +36,7 @@ pip install -r tests/requirements.txt
 pytest -v tests/
 ```
 `tests/test_auth_clients.py` (12 pruebas, etapa 1), `tests/test_gateway_inventory.py` (20, etapa 2)
-`tests/test_orders_payments.py` (21, etapa 3) y `tests/test_graphql.py` (14, etapa 4): 67 en total.
+`tests/test_orders_payments.py` (21, etapa 3), `tests/test_graphql.py` (14, etapa 4) y `tests/test_analytics.py` (8, etapa 5): 75 en total.
 Etapa 1 cubre: registro y login, correo duplicado, validación de contraseña, mensaje idéntico ante
 usuario inexistente/clave errónea, rotación y reutilización de refresh token, logout,
 rechazo de acceso directo sin credencial de servicio, credencial de otro tramo, rol sin
@@ -99,9 +100,18 @@ y lo procesa por **el mismo código** que el webhook público `POST /api/webhook
 | `POST /payments`, `POST /payments/{id}/simulate-provider` | CLIENTE (solo sus pagos; la simulación solo en modo test) |
 | `POST /webhooks/payments` | público, pero exige firma HMAC válida |
 | `POST /graphql` | cualquier usuario autenticado (autorización por campo en el servicio) |
+| `GET /analytics/resumen`, `/analytics/ventas-por-dia`, `/analytics/productos-mas-vendidos` | DUENO y ADMIN (solo lectura; parámetros `dias` 1–365 y `limite` 1–20) |
 | `GET/PUT /clients/me`, `GET/POST /clients/me/addresses`, `PUT/DELETE /clients/me/addresses/{id}` | CLIENTE |
 
 Cualquier otra ruta o método responde 404/405: no existe un "proxy genérico".
+
+## Analytics (etapa 5)
+Servicio privado **sin base de datos propia**: pide agregados a orders por rutas internas de solo lectura
+(`/internal/stats/*`) con una credencial propia (`orders-caller-analytics`), así cada base mantiene un solo dueño.
+Calcula ventas por día (fecha de Chile), productos más vendidos, ingresos, ticket promedio y tasa de cancelación,
+solo sobre pedidos PAGADOS (los cancelados y pendientes no cuentan como ingreso). Es SQL de agregación, no big data.
+Actualizar desde la etapa 4 exige regenerar el `.env` (hay dos secretos nuevos) y recrear los volúmenes (`down -v`).
+El archivo `docker-compose.dev.yml` publica además el puerto 8007 solo para las pruebas.
 
 ## Detener
 ```bash
@@ -131,7 +141,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml down -v   # borra
 - Reserva de stock y creación del pedido son dos pasos (no una transacción distribuida): si el pedido no se
   puede guardar, se compensa liberando el stock. Si un pago se aprueba cuando el pedido ya fue cancelado, queda
   en `REQUIERE_REVISION` (falta el flujo de reembolso). Reservas de pedidos sin pagar no expiran todavía.
-- GraphQL no tiene aún consultas para el personal (reportes del dueño llegarán con analytics) ni paginación
+- GraphQL no tiene consultas para el personal (los reportes del dueño van por REST en `/analytics/*`) ni paginación
   (`misPedidos` devuelve los 50 más recientes).
 - Falta gestión de estados posteriores (preparación, reparto, entrega) y la vista de personal.
 - En la demo local el gateway permite 300 solicitudes/min por IP (`RATE_LIMIT_GENERAL`; el valor por defecto del código es 120).

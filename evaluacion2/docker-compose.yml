@@ -16,6 +16,7 @@ volumes:
   tok_orders:
   tok_payments:
   tok_graphql:
+  tok_analytics:
 
 services:
   postgres:
@@ -75,6 +76,8 @@ services:
       INVENTORY_CALLER_GRAPHQL: ${INVENTORY_CALLER_GRAPHQL}
       ORDERS_CALLER_GRAPHQL: ${ORDERS_CALLER_GRAPHQL}
       CLIENTS_CALLER_GRAPHQL: ${CLIENTS_CALLER_GRAPHQL}
+      ANALYTICS_CALLER_GATEWAY: ${ANALYTICS_CALLER_GATEWAY}
+      ORDERS_CALLER_ANALYTICS: ${ORDERS_CALLER_ANALYTICS}
       DB_PASS_AUTH: ${DB_PASS_AUTH}
       DB_PASS_CLIENTS: ${DB_PASS_CLIENTS}
       DB_PASS_INVENTORY: ${DB_PASS_INVENTORY}
@@ -89,6 +92,7 @@ services:
       - tok_orders:/tokens/orders
       - tok_payments:/tokens/payments
       - tok_graphql:/tokens/graphql
+      - tok_analytics:/tokens/analytics
     restart: "no"
     networks: [private_net]
 
@@ -238,6 +242,27 @@ services:
       retries: 20
     networks: [private_net]
 
+  analytics-service:
+    build:
+      context: .
+      dockerfile: services/analytics/Dockerfile
+    depends_on:
+      vault-init:
+        condition: service_completed_successfully
+      orders-service:
+        condition: service_healthy
+    environment:
+      VAULT_ADDR: http://vault:8200
+      VAULT_TOKEN_FILE: /run/vault/token
+    volumes:
+      - tok_analytics:/run/vault:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [private_net]
+
   gateway:
     build:
       context: .
@@ -256,6 +281,8 @@ services:
       payments-service:
         condition: service_healthy
       graphql-service:
+        condition: service_healthy
+      analytics-service:
         condition: service_healthy
     environment:
       VAULT_ADDR: http://vault:8200

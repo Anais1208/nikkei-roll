@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Iniciar sesión — Nikkei Roll</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+
+  <header class="encabezado">
+    <nav class="barra-nav contenedor">
+      <a href="index.html" class="logo">🍣 Nikkei<span>Roll</span></a>
+      <ul class="nav-links" id="nav-links"></ul>
+      <button class="boton-menu" aria-label="Abrir menú">☰</button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="seccion">
+      <div class="contenedor caja-estrecha">
+        <div class="tarjeta-formulario">
+          <div class="pestanas" role="tablist">
+            <button class="pestana activa" data-vista="entrar" role="tab">Iniciar sesión</button>
+            <button class="pestana" data-vista="registro" role="tab">Crear cuenta</button>
+          </div>
+          <p class="mensaje" id="mensaje" role="alert"></p>
+
+          <form id="form-entrar" novalidate>
+            <label>Correo<input type="email" id="e-correo" autocomplete="username" required /></label>
+            <label>Contraseña<input type="password" id="e-clave" autocomplete="current-password" required /></label>
+            <button class="boton-primario ancho" type="submit">Entrar</button>
+          </form>
+
+          <form id="form-registro" class="oculto" novalidate>
+            <label>Nombre<input type="text" id="r-nombre" autocomplete="name" minlength="2" maxlength="100" required /></label>
+            <label>Correo<input type="email" id="r-correo" autocomplete="email" required /></label>
+            <label>Contraseña (mínimo 8 caracteres)<input type="password" id="r-clave" autocomplete="new-password" minlength="8" maxlength="72" required /></label>
+            <button class="boton-primario ancho" type="submit">Crear cuenta</button>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="pie-pagina">
+    <div class="logo">🍣 Nikkei<span>Roll</span></div>
+    <p>Sushi fusión peruano-japonesa · Pedidos online</p>
+    <small>Proyecto académico — Desarrollo Web y Mobile · Caso 19</small>
+  </footer>
+
+  <script src="js/api.js"></script>
+  <script>
+    renderNav("login");
+    const msg = document.getElementById("mensaje");
+    const params = new URLSearchParams(location.search);
+    if (params.get("expirada")) mostrar("Tu sesión expiró, vuelve a entrar.", true);
+    function mostrar(texto, error) { msg.textContent = texto; msg.className = "mensaje " + (error ? "error" : "ok"); }
+    document.querySelectorAll(".pestana").forEach((b) =>
+      b.addEventListener("click", () => {
+        document.querySelectorAll(".pestana").forEach((x) => x.classList.toggle("activa", x === b));
+        document.getElementById("form-entrar").classList.toggle("oculto", b.dataset.vista !== "entrar");
+        document.getElementById("form-registro").classList.toggle("oculto", b.dataset.vista !== "registro");
+        mostrar("", false);
+      })
+    );
+    function destinoSegunRol(rol) {
+      const d = params.get("destino");
+      if (d && /^[a-z]+\.html$/.test(d)) return d;
+      return rol === "DUENO" || rol === "ADMIN" ? "reportes.html" : "catalogo.html";
+    }
+    async function entrar(correo, clave) {
+      const tokens = await api("POST", "/auth/login", { cuerpo: { correo, password: clave }, auth: false });
+      Sesion.guardar(tokens);
+      window.location.href = destinoSegunRol(Sesion.rol());
+    }
+    document.getElementById("form-entrar").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try { await entrar(document.getElementById("e-correo").value.trim(), document.getElementById("e-clave").value); }
+      catch (err) { mostrar(err.message, true); }
+    });
+    document.getElementById("form-registro").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const correo = document.getElementById("r-correo").value.trim();
+      const clave = document.getElementById("r-clave").value;
+      try {
+        await api("POST", "/auth/register", { cuerpo: { nombre: document.getElementById("r-nombre").value.trim(), correo, password: clave }, auth: false });
+        await entrar(correo, clave);
+      } catch (err) { mostrar(err.message, true); }
+    });
+  </script>
+</body>
+</html>

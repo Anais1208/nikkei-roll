@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Nikkei Roll — Sushi fusión peruano-japonesa</title>
+  <title>Sushi fusión peruano-japonesa — Nikkei Roll</title>
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
@@ -11,51 +11,33 @@
   <header class="encabezado">
     <nav class="barra-nav contenedor">
       <a href="index.html" class="logo">🍣 Nikkei<span>Roll</span></a>
-      <ul class="nav-links">
-        <li><a href="index.html" class="activo">Inicio</a></li>
-        <li><a href="catalogo.html">Catálogo</a></li>
-        <li><a href="#">Carrito</a></li>
-        <li><a href="#">Iniciar sesión</a></li>
-      </ul>
+      <ul class="nav-links" id="nav-links"></ul>
       <button class="boton-menu" aria-label="Abrir menú">☰</button>
     </nav>
   </header>
 
-  <section class="hero">
-    <h1>Sushi fusión peruano-japonesa</h1>
-    <p>Rolls y ceviches que combinan la tradición nikkei con el sabor de siempre. Pide online y recíbelo en tu puerta.</p>
-    <a href="catalogo.html" class="boton-primario">Ver catálogo</a>
-  </section>
+  <main>
+    <section class="hero">
+      <h1>Sushi fusión peruano-japonesa</h1>
+      <p>Rolls y ceviches que combinan la tradición nikkei con el sabor de siempre. Pide online y recíbelo en tu puerta.</p>
+      <a href="catalogo.html" class="boton-primario">Ver catálogo</a>
+    </section>
 
-  <section class="seccion franja-destacados">
-    <div class="contenedor destacados-grilla">
-      <div class="destacado">
-        <div class="icono">🍣</div>
-        <h3>Fusión auténtica</h3>
-        <p>Recetas que unen la tradición japonesa con el sazón peruano.</p>
+    <section class="seccion franja-destacados">
+      <div class="contenedor destacados-grilla">
+        <div class="destacado"><div class="icono">🍣</div><h3>Fusión auténtica</h3><p>Recetas que unen la tradición japonesa con el sazón peruano.</p></div>
+        <div class="destacado"><div class="icono">🛵</div><h3>Delivery propio</h3><p>Repartidores propios, con seguimiento del estado de tu pedido.</p></div>
+        <div class="destacado"><div class="icono">⭐</div><h3>Ingredientes frescos</h3><p>Pescado y mariscos seleccionados el mismo día.</p></div>
       </div>
-      <div class="destacado">
-        <div class="icono">🛵</div>
-        <h3>Delivery propio</h3>
-        <p>Repartidores propios, con seguimiento del estado de tu pedido.</p>
-      </div>
-      <div class="destacado">
-        <div class="icono">⭐</div>
-        <h3>Ingredientes frescos</h3>
-        <p>Pescado y mariscos seleccionados el mismo día.</p>
-      </div>
-    </div>
-  </section>
+    </section>
 
-  <section class="seccion" id="destacados">
-    <div class="contenedor">
-      <div class="titulo-seccion">
-        <h2>Los favoritos de la casa</h2>
-        <p>Una probadita de lo que encontrarás en el catálogo completo</p>
+    <section class="seccion" id="destacados">
+      <div class="contenedor">
+        <div class="titulo-seccion"><h2>Los favoritos de la casa</h2><p>Una probadita de lo que encontrarás en el catálogo completo</p></div>
+        <div class="grilla-productos" id="grilla-destacados"><p class="estado-carga">Cargando…</p></div>
       </div>
-      <div class="grilla-productos" id="grilla-destacados"></div>
-    </div>
-  </section>
+    </section>
+  </main>
 
   <footer class="pie-pagina">
     <div class="logo">🍣 Nikkei<span>Roll</span></div>
@@ -63,12 +45,16 @@
     <small>Proyecto académico — Desarrollo Web y Mobile · Caso 19</small>
   </footer>
 
-  <script src="js/productos.js"></script>
+  <script src="js/api.js"></script>
   <script>
-    // Muestra solo 3 productos destacados en la página de inicio
-    const destacados = PRODUCTOS.slice(0, 3);
-    document.getElementById("grilla-destacados").innerHTML =
-      destacados.map(crearTarjetaProducto).join("");
+    renderNav("index");
+    const grilla = document.getElementById("grilla-destacados");
+    conectarBotonesAgregar(grilla);
+    api("GET", "/products", { auth: false })
+      .then((lista) => {
+        grilla.innerHTML = lista.length ? lista.slice(0, 3).map(crearTarjetaProducto).join("") : '<p class="estado-carga">Aún no hay productos.</p>';
+      })
+      .catch((e) => { grilla.innerHTML = `<p class="estado-carga error">${esc(e.message)}</p>`; });
   </script>
 </body>
 </html>

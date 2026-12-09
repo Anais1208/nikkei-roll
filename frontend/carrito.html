@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Carrito — Nikkei Roll</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+
+  <header class="encabezado">
+    <nav class="barra-nav contenedor">
+      <a href="index.html" class="logo">🍣 Nikkei<span>Roll</span></a>
+      <ul class="nav-links" id="nav-links"></ul>
+      <button class="boton-menu" aria-label="Abrir menú">☰</button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="seccion">
+      <div class="contenedor">
+        <div class="titulo-seccion"><h2>Tu carrito</h2><p>Los precios los confirma el servidor al crear el pedido</p></div>
+        <div id="vista-carrito"><p class="estado-carga">Cargando…</p></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="pie-pagina">
+    <div class="logo">🍣 Nikkei<span>Roll</span></div>
+    <p>Sushi fusión peruano-japonesa · Pedidos online</p>
+    <small>Proyecto académico — Desarrollo Web y Mobile · Caso 19</small>
+  </footer>
+
+  <script src="js/api.js"></script>
+  <script>
+    renderNav("carrito");
+    const vista = document.getElementById("vista-carrito");
+    let catalogo = {};
+    let direcciones = [];
+
+    function lineasCarrito() {
+      return Carrito.leer().map((i) => ({ ...i, p: catalogo[i.id] })).filter((l) => l.p);
+    }
+
+    function pintarCarrito() {
+      const lineas = lineasCarrito();
+      if (!lineas.length) {
+        vista.innerHTML = '<div class="vacio"><h3>Tu carrito está vacío</h3><p>Agrega algo rico desde el catálogo.</p><a class="boton-primario" href="catalogo.html">Ver catálogo</a></div>';
+        return;
+      }
+      const total = lineas.reduce((a, l) => a + l.p.precio * l.cantidad, 0);
+      const clienteLogueado = Sesion.rol() === "CLIENTE";
+      vista.innerHTML = `
+        <div class="dos-columnas">
+          <div>
+            <table class="tabla"><thead><tr><th>Producto</th><th>Precio</th><th>Cantidad</th><th>Subtotal</th></tr></thead><tbody>
+            ${lineas.map((l) => `<tr>
+                <td>${esc(l.p.nombre)}${l.p.disponible ? "" : ' <span class="etiqueta-agotado">Agotado</span>'}</td>
+                <td>${formatearPrecio(l.p.precio)}</td>
+                <td><div class="cantidad"><button data-menos="${esc(l.id)}" aria-label="Quitar uno">−</button><span>${l.cantidad}</span><button data-mas="${esc(l.id)}" aria-label="Agregar uno">+</button></div></td>
+                <td>${formatearPrecio(l.p.precio * l.cantidad)}</td></tr>`).join("")}
+            </tbody></table>
+            <p class="total">Total estimado: <strong>${formatearPrecio(total)}</strong></p>
+          </div>
+          <div class="tarjeta-formulario" id="caja-pedido">
+            ${clienteLogueado ? formularioEntrega() : '<h3>Para pedir, entra a tu cuenta</h3><p>Necesitas iniciar sesión como cliente.</p><a class="boton-primario ancho" href="login.html?destino=carrito.html">Iniciar sesión</a>'}
+          </div>
+        </div>`;
+      if (clienteLogueado) conectarFormulario();
+    }
+
+    function formularioEntrega() {
+      const opciones = direcciones.map((d, i) => `<option value="${i}">${esc(d.calle)} ${esc(d.numero || "")}, ${esc(d.comuna)}${d.es_principal ? " (principal)" : ""}</option>`).join("");
+      return `
+        <h3>Dirección de entrega</h3>
+        <p class="mensaje" id="mensaje" role="alert"></p>
+        <form id="form-pedido" novalidate>
+          ${direcciones.length ? `<label>Direcciones guardadas<select id="sel-dir"><option value="">Otra dirección…</option>${opciones}</select></label>` : ""}
+          <label>Calle<input id="d-calle" maxlength="150" required /></label>
+          <label>Número<input id="d-numero" maxlength="20" /></label>
+          <label>Comuna<input id="d-comuna" maxlength="100" required /></label>
+          <label>Referencia (opcional)<input id="d-ref" maxlength="200" /></label>
+          <button class="boton-primario ancho" type="submit" id="boton-pedir">Confirmar pedido</button>
+        </form>`;
+    }
+
+    function conectarFormulario() {
+      const sel = document.getElementById("sel-dir");
+      const rellenar = (d) => {
+        document.getElementById("d-calle").value = d ? d.calle : "";
+        document.getElementById("d-numero").value = d && d.numero ? d.numero : "";
+        document.getElementById("d-comuna").value = d ? d.comuna : "";
+        document.getElementById("d-ref").value = d && d.referencia ? d.referencia : "";
+      };
+      if (sel) {
+        sel.addEventListener("change", () => rellenar(sel.value === "" ? null : direcciones[Number(sel.value)]));
+        const principal = direcciones.findIndex((d) => d.es_principal);
+        if (principal >= 0) { sel.value = String(principal); rellenar(direcciones[principal]); }
+      }
+      document.getElementById("form-pedido").addEventListener("submit", hacerPedido);
+    }
+
+    function mostrar(texto, error) { const m = document.getElementById("mensaje"); if (m) { m.textContent = texto; m.className = "mensaje " + (error ? "error" : "ok"); } }
+
+    async function hacerPedido(e) {
+      e.preventDefault();
+      const boton = document.getElementById("boton-pedir");
+      const calle = document.getElementById("d-calle").value.trim();
+      const comuna = document.getElementById("d-comuna").value.trim();
+      if (!calle || !comuna) return mostrar("Indica calle y comuna.", true);
+      boton.disabled = true;
+      const direccion = { calle, numero: document.getElementById("d-numero").value.trim() || null, comuna, referencia: document.getElementById("d-ref").value.trim() || null };
+      // Solo se envían id y cantidad: el servidor pone nombre y precio (un precio enviado desde aquí se rechazaría).
+      const items = Carrito.leer().map((i) => ({ product_id: i.id, cantidad: i.cantidad }));
+      try {
+        const pedido = await api("POST", "/orders", { cuerpo: { items, direccion } });
+        Carrito.vaciar();
+        const pago = await api("POST", "/payments", { cuerpo: { order_id: pedido.id } });
+        pantallaPago(pedido, pago);
+      } catch (err) {
+        mostrar(err.message, true);
+        boton.disabled = false;
+      }
+    }
+
+    function pantallaPago(pedido, pago) {
+      vista.innerHTML = `
+        <div class="caja-estrecha"><div class="tarjeta-formulario" id="caja-pago">
+          <h3>Pedido #${esc(pedido.id)} creado</h3>
+          <p>Total a pagar: <strong>${formatearPrecio(pago.monto)}</strong></p>
+          <p class="mensaje" id="mensaje" role="alert"></p>
+          <div class="aviso-prueba"><strong>Modo de prueba.</strong> No hay un proveedor de pago real: estos botones simulan la respuesta del proveedor, que llega al servidor como un aviso firmado.</div>
+          <div class="botones-fila">
+            <button class="boton-primario" id="pagar-ok">Simular pago aprobado</button>
+            <button class="boton-secundario" id="pagar-no">Simular pago rechazado</button>
+          </div>
+          <p><a href="pedidos.html">Ver mis pedidos</a></p>
+        </div></div>`;
+      const simular = async (resultado) => {
+        try {
+          const r = await api("POST", `/payments/${pago.id}/simulate-provider`, { cuerpo: { resultado } });
+          if (r.estado_pago === "APROBADO") { mostrar("¡Pago aprobado! Tu pedido quedó pagado.", false); document.getElementById("pagar-ok").disabled = true; document.getElementById("pagar-no").disabled = true; }
+          else mostrar("Pago rechazado. Tu pedido sigue pendiente; puedes reintentar desde Mis pedidos.", true);
+        } catch (err) { mostrar(err.message, true); }
+      };
+      document.getElementById("pagar-ok").addEventListener("click", () => simular("APROBADO"));
+      document.getElementById("pagar-no").addEventListener("click", () => simular("RECHAZADO"));
+    }
+
+    vista.addEventListener("click", (e) => {
+      const mas = e.target.closest("[data-mas]"), menos = e.target.closest("[data-menos]");
+      if (!mas && !menos) return;
+      const id = (mas || menos).dataset.mas || (mas || menos).dataset.menos;
+      const actual = (Carrito.leer().find((i) => i.id === id) || { cantidad: 0 }).cantidad;
+      Carrito.cambiar(id, mas ? actual + 1 : actual - 1);
+      pintarCarrito();
+    });
+
+    (async () => {
+      try {
+        const lista = await api("GET", "/products", { auth: false });
+        catalogo = Object.fromEntries(lista.map((p) => [p.id, p]));
+        // se descartan del carrito productos que ya no existen
+        Carrito.guardar(Carrito.leer().filter((i) => catalogo[i.id]));
+        if (Sesion.rol() === "CLIENTE") direcciones = await api("GET", "/clients/me/addresses").catch(() => []);
+        pintarCarrito();
+      } catch (err) { vista.innerHTML = `<p class="estado-carga error">${esc(err.message)}</p>`; }
+    })();
+  </script>
+</body>
+</html>

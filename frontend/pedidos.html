@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mis pedidos — Nikkei Roll</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+
+  <header class="encabezado">
+    <nav class="barra-nav contenedor">
+      <a href="index.html" class="logo">🍣 Nikkei<span>Roll</span></a>
+      <ul class="nav-links" id="nav-links"></ul>
+      <button class="boton-menu" aria-label="Abrir menú">☰</button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="seccion">
+      <div class="contenedor">
+        <div class="titulo-seccion"><h2>Mis pedidos</h2><p>Solo ves los pedidos de tu cuenta</p></div>
+        <p class="mensaje" id="mensaje" role="alert"></p>
+        <div id="lista-pedidos"><p class="estado-carga">Cargando…</p></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="pie-pagina">
+    <div class="logo">🍣 Nikkei<span>Roll</span></div>
+    <p>Sushi fusión peruano-japonesa · Pedidos online</p>
+    <small>Proyecto académico — Desarrollo Web y Mobile · Caso 19</small>
+  </footer>
+
+  <script src="js/api.js"></script>
+  <script>
+    renderNav("pedidos");
+    if (exigirSesion(["CLIENTE"])) {
+      const cont = document.getElementById("lista-pedidos");
+      const msg = document.getElementById("mensaje");
+      const mostrar = (t, error) => { msg.textContent = t; msg.className = "mensaje " + (error ? "error" : "ok"); };
+      // Una sola consulta GraphQL une pedidos (orders) con datos del catálogo (inventory).
+      const CONSULTA = "{ misPedidos { id estado total creadoEn direccion { calle numero comuna } items { nombre cantidad precioUnit subtotal producto { id disponible } } } }";
+      async function cargar() {
+        try {
+          const datos = await graphql(CONSULTA);
+          const lista = datos.misPedidos;
+          if (!lista.length) { cont.innerHTML = '<div class="vacio"><h3>Aún no tienes pedidos</h3><a class="boton-primario" href="catalogo.html">Ver catálogo</a></div>'; return; }
+          cont.innerHTML = lista.map((p) => `
+            <article class="pedido">
+              <header><strong>Pedido #${esc(p.id)}</strong> <span class="estado estado-${esc(p.estado)}">${esc(ESTADOS[p.estado] || p.estado)}</span></header>
+              <p class="suave">${esc(new Date(p.creadoEn).toLocaleString("es-CL"))} · ${esc(p.direccion.calle)} ${esc(p.direccion.numero || "")}, ${esc(p.direccion.comuna)}</p>
+              <ul>${p.items.map((i) => `<li>${esc(i.cantidad)} × ${esc(i.nombre)} — ${formatearPrecio(i.subtotal)}</li>`).join("")}</ul>
+              <p class="total">Total: <strong>${formatearPrecio(p.total)}</strong></p>
+              ${p.estado === "PENDIENTE_PAGO" ? `<div class="botones-fila"><button class="boton-primario" data-pagar="${esc(p.id)}">Pagar</button><button class="boton-secundario" data-cancelar="${esc(p.id)}">Cancelar pedido</button></div>` : ""}
+            </article>`).join("");
+        } catch (err) { cont.innerHTML = `<p class="estado-carga error">${esc(err.message)}</p>`; }
+      }
+      cont.addEventListener("click", async (e) => {
+        const c = e.target.closest("[data-cancelar]"), p = e.target.closest("[data-pagar]");
+        try {
+          if (c) { await api("POST", `/orders/${c.dataset.cancelar}/cancel`); mostrar("Pedido cancelado.", false); await cargar(); }
+          if (p) {
+            const pago = await api("POST", "/payments", { cuerpo: { order_id: Number(p.dataset.pagar) } });
+            const r = await api("POST", `/payments/${pago.id}/simulate-provider`, { cuerpo: { resultado: "APROBADO" } });
+            mostrar(r.estado_pago === "APROBADO" ? "Pago simulado aprobado." : "El pago no se aprobó.", r.estado_pago !== "APROBADO");
+            await cargar();
+          }
+        } catch (err) { mostrar(err.message, true); }
+      });
+      cargar();
+    }
+  </script>
+</body>
+</html>

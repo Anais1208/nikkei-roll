@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reportes — Nikkei Roll</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+
+  <header class="encabezado">
+    <nav class="barra-nav contenedor">
+      <a href="index.html" class="logo">🍣 Nikkei<span>Roll</span></a>
+      <ul class="nav-links" id="nav-links"></ul>
+      <button class="boton-menu" aria-label="Abrir menú">☰</button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="seccion">
+      <div class="contenedor">
+        <div class="titulo-seccion"><h2>Reportes de ventas</h2><p>Solo para dueño y administrador · solo cuentan los pedidos pagados</p></div>
+        <div class="filtros" id="rango">
+          <button class="filtro-boton" data-dias="7">7 días</button>
+          <button class="filtro-boton activo" data-dias="30">30 días</button>
+          <button class="filtro-boton" data-dias="90">90 días</button>
+        </div>
+        <p class="mensaje" id="mensaje" role="alert"></p>
+        <div class="kpis" id="kpis"></div>
+        <div class="dos-columnas">
+          <div class="tarjeta-formulario"><h3>Ventas por día</h3><div id="grafico"></div></div>
+          <div class="tarjeta-formulario"><h3>Productos más vendidos</h3><div id="top"></div></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="pie-pagina">
+    <div class="logo">🍣 Nikkei<span>Roll</span></div>
+    <p>Sushi fusión peruano-japonesa · Pedidos online</p>
+    <small>Proyecto académico — Desarrollo Web y Mobile · Caso 19</small>
+  </footer>
+
+  <script src="js/api.js"></script>
+  <script>
+    renderNav("reportes");
+    if (exigirSesion(["DUENO", "ADMIN"])) {
+      const msg = document.getElementById("mensaje");
+      async function cargar(dias) {
+        try {
+          const [res, ventas, top] = await Promise.all([
+            api("GET", "/analytics/resumen", { params: { dias } }),
+            api("GET", "/analytics/ventas-por-dia", { params: { dias } }),
+            api("GET", "/analytics/productos-mas-vendidos", { params: { dias, limite: 5 } }),
+          ]);
+          msg.textContent = ""; msg.className = "mensaje";
+          document.getElementById("kpis").innerHTML = [
+            ["Ingresos", formatearPrecio(res.ingresos)], ["Pedidos pagados", res.pedidos_pagados], ["Ticket promedio", formatearPrecio(res.ticket_promedio)],
+            ["Pendientes", res.pedidos_pendientes], ["Tasa de cancelación", (res.tasa_cancelacion * 100).toFixed(1).replace(".", ",") + " %"],
+          ].map(([t, v]) => `<div class="kpi"><span>${esc(t)}</span><strong>${esc(v)}</strong></div>`).join("");
+          const max = Math.max(1, ...ventas.ventas.map((v) => v.monto));
+          document.getElementById("grafico").innerHTML = ventas.ventas.length
+            ? ventas.ventas.map((v) => `<div class="barra-fila"><span class="barra-etiqueta">${esc(v.fecha)}</span><div class="barra"><i style="width:${Math.round((v.monto / max) * 100)}%"></i></div><span class="barra-valor">${formatearPrecio(v.monto)}</span></div>`).join("")
+            : '<p class="suave">Sin ventas en este período.</p>';
+          document.getElementById("top").innerHTML = top.productos.length
+            ? `<table class="tabla"><thead><tr><th>Producto</th><th>Unidades</th><th>Ingresos</th></tr></thead><tbody>${top.productos.map((p) => `<tr><td>${esc(p.nombre)}</td><td>${esc(p.unidades)}</td><td>${formatearPrecio(p.ingresos)}</td></tr>`).join("")}</tbody></table>`
+            : '<p class="suave">Sin ventas en este período.</p>';
+        } catch (err) { msg.textContent = err.message; msg.className = "mensaje error"; }
+      }
+      document.getElementById("rango").addEventListener("click", (e) => {
+        const b = e.target.closest(".filtro-boton"); if (!b) return;
+        document.querySelectorAll("#rango .filtro-boton").forEach((x) => x.classList.toggle("activo", x === b));
+        cargar(b.dataset.dias);
+      });
+      cargar(30);
+    }
+  </script>
+</body>
+</html>

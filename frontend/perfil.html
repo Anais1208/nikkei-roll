@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mi perfil — Nikkei Roll</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+
+  <header class="encabezado">
+    <nav class="barra-nav contenedor">
+      <a href="index.html" class="logo">🍣 Nikkei<span>Roll</span></a>
+      <ul class="nav-links" id="nav-links"></ul>
+      <button class="boton-menu" aria-label="Abrir menú">☰</button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="seccion">
+      <div class="contenedor">
+        <div class="titulo-seccion"><h2>Mi perfil</h2><p>Tus datos y direcciones de entrega</p></div>
+        <p class="mensaje" id="mensaje" role="alert"></p>
+        <div class="dos-columnas" id="vista-perfil"><p class="estado-carga">Cargando…</p></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="pie-pagina">
+    <div class="logo">🍣 Nikkei<span>Roll</span></div>
+    <p>Sushi fusión peruano-japonesa · Pedidos online</p>
+    <small>Proyecto académico — Desarrollo Web y Mobile · Caso 19</small>
+  </footer>
+
+  <script src="js/api.js"></script>
+  <script>
+    renderNav("perfil");
+    if (exigirSesion(["CLIENTE"])) {
+      const vista = document.getElementById("vista-perfil");
+      const msg = document.getElementById("mensaje");
+      const mostrar = (t, error) => { msg.textContent = t; msg.className = "mensaje " + (error ? "error" : "ok"); };
+      let perfil = null;
+      async function cargar() {
+        try {
+          const datos = await graphql("{ perfil { nombre correo telefono direcciones { id calle numero comuna referencia esPrincipal } } }");
+          perfil = datos.perfil;
+          pintar();
+        } catch (err) { vista.innerHTML = `<p class="estado-carga error">${esc(err.message)}</p>`; }
+      }
+      function pintar() {
+        vista.innerHTML = `
+          <div class="tarjeta-formulario">
+            <h3>Datos personales</h3>
+            <form id="form-perfil" novalidate>
+              <label>Correo<input value="${esc(perfil.correo)}" disabled /></label>
+              <label>Nombre<input id="p-nombre" value="${esc(perfil.nombre)}" minlength="2" maxlength="100" required /></label>
+              <label>Teléfono<input id="p-tel" value="${esc(perfil.telefono || "")}" placeholder="+56912345678" /></label>
+              <button class="boton-primario ancho" type="submit">Guardar</button>
+            </form>
+          </div>
+          <div class="tarjeta-formulario">
+            <h3>Direcciones</h3>
+            <ul class="lista-dir">${perfil.direcciones.map((d) => `<li>${esc(d.calle)} ${esc(d.numero || "")}, ${esc(d.comuna)}${d.esPrincipal ? " · <strong>principal</strong>" : ""} <button class="enlace-boton" data-borrar="${esc(d.id)}">Eliminar</button></li>`).join("") || "<li class='suave'>Sin direcciones guardadas.</li>"}</ul>
+            <form id="form-dir" novalidate>
+              <label>Calle<input id="n-calle" maxlength="150" required /></label>
+              <label>Número<input id="n-numero" maxlength="20" /></label>
+              <label>Comuna<input id="n-comuna" maxlength="100" required /></label>
+              <label class="check"><input type="checkbox" id="n-principal" /> Dirección principal</label>
+              <button class="boton-secundario ancho" type="submit">Agregar dirección</button>
+            </form>
+          </div>`;
+        document.getElementById("form-perfil").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const tel = document.getElementById("p-tel").value.trim();
+          try { await api("PUT", "/clients/me", { cuerpo: { nombre: document.getElementById("p-nombre").value.trim(), telefono: tel || null } }); mostrar("Datos guardados.", false); await cargar(); }
+          catch (err) { mostrar(err.message, true); }
+        });
+        document.getElementById("form-dir").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const calle = document.getElementById("n-calle").value.trim(), comuna = document.getElementById("n-comuna").value.trim();
+          if (!calle || !comuna) return mostrar("Indica calle y comuna.", true);
+          try { await api("POST", "/clients/me/addresses", { cuerpo: { calle, numero: document.getElementById("n-numero").value.trim() || null, comuna, es_principal: document.getElementById("n-principal").checked } }); mostrar("Dirección agregada.", false); await cargar(); }
+          catch (err) { mostrar(err.message, true); }
+        });
+        vista.querySelectorAll("[data-borrar]").forEach((b) => b.addEventListener("click", async () => {
+          try { await api("DELETE", `/clients/me/addresses/${b.dataset.borrar}`); mostrar("Dirección eliminada.", false); await cargar(); }
+          catch (err) { mostrar(err.message, true); }
+        }));
+      }
+      cargar();
+    }
+  </script>
+</body>
+</html>
